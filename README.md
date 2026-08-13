@@ -15,6 +15,8 @@ that fixes recognition errors and applies your domain glossary.
 
 *Deutsche Version weiter unten · German version below ⬇️*
 
+![Video2TXT — fertige Transkription mit „Transkribiert“-Stempel, laufender Pipeline und Transkript-Downloads](docs/screenshot.png)
+
 </div>
 
 ---

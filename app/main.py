@@ -28,8 +28,13 @@ worker = Worker(store)
 async def lifespan(app: FastAPI):
     store.jobs_dir.mkdir(parents=True, exist_ok=True)
     if not os.getenv("OPENAI_API_KEY"):
-        raise RuntimeError("OPENAI_API_KEY ist nicht gesetzt — siehe .env.example")
+        raise RuntimeError("OPENAI_API_KEY ist nicht gesetzt — siehe env.example")
     worker.start()
+    # Verwaiste Jobs (z. B. nach Container-Neustart) wieder einreihen
+    for job in store.list_all():
+        if job["status"] not in ("done", "error"):
+            store.update(job, status="queued", progress=None)
+            await worker.enqueue(job["id"])
     yield
     await worker.stop()
 

@@ -87,6 +87,7 @@
   }
   .job + .job { border-top: 1px solid var(--line); margin-top: 1.3rem; padding-top: 1.3rem; }
   .job-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .job:has(.stamp) .job-head { padding-right: 150px; } /* Platz für den Stempel */
   .job-name {
     font-family: 'IBM Plex Mono', monospace; font-size: .92rem; font-weight: 500;
     word-break: break-all;

@@ -11,7 +11,8 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 ASR_MODEL = os.getenv("OPENAI_ASR_MODEL", "gpt-4o-transcribe-diarize")
-CHUNK_SECONDS = 1800  # 30 Min -> ~7 MB Opus, weit unter dem 25-MB-Limit
+CHUNK_SECONDS = 900  # 15 Min -> ~4 MB, robustere Requests + feinerer Fortschritt
+REQUEST_TIMEOUT = 480  # Sekunden; hängende API-Requests werden abgebrochen und wiederholt
 MAX_RETRIES = 3
 
 
@@ -117,7 +118,10 @@ async def _transcribe_chunk(client: AsyncOpenAI, chunk: Path, glossary: str) -> 
     for attempt in range(MAX_RETRIES):
         try:
             with chunk.open("rb") as fh:
-                resp = await client.audio.transcriptions.create(file=fh, **kwargs)
+                resp = await asyncio.wait_for(
+                    client.audio.transcriptions.create(file=fh, **kwargs),
+                    timeout=REQUEST_TIMEOUT,
+                )
             return [
                 Segment(
                     start=float(s.start),
