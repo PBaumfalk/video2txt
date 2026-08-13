@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video2TXT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F5F4F1; --card: #FFFFFF; --ink: #191C22; --muted: #6B7078;
+    --line: #E2E0DA; --stamp: #B23A2E; --stamp-soft: #F6E7E4;
+    --blue: #3D5A80; --ok: #2E7D4F; --focus: #2D5DA1;
+  }
+  [data-theme="dark"] {
+    --paper: #15171C; --card: #1E2129; --ink: #ECEAE4; --muted: #969CA6;
+    --line: #32363F; --stamp: #E06A5A; --stamp-soft: #38211E;
+    --blue: #7FA3D4; --ok: #5CB87F; --focus: #7FA3D4;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    font-size: 15px; line-height: 1.55;
+    transition: background .25s, color .25s;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+
+  /* ---------- Kopf ---------- */
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 2.5rem; }
+  .wordmark {
+    font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 700;
+    font-size: 1.9rem; letter-spacing: .01em; margin: 0;
+  }
+  .wordmark em { font-style: normal; color: var(--stamp); }
+  .tagline { color: var(--muted); font-size: .85rem; margin: .15rem 0 0; max-width: 46ch; }
+  #theme-toggle {
+    background: none; border: 1px solid var(--line); border-radius: 999px;
+    color: var(--muted); font: 500 .8rem 'IBM Plex Mono', monospace;
+    padding: .35rem .9rem; cursor: pointer; white-space: nowrap;
+  }
+  #theme-toggle:hover { color: var(--ink); border-color: var(--muted); }
+
+  /* ---------- Upload ---------- */
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 1.4rem 1.6rem; margin-bottom: 1.5rem;
+    position: relative; transition: background .25s, border-color .25s;
+  }
+  #drop {
+    border: 2px dashed var(--line); border-radius: 10px;
+    padding: 2.2rem 1rem 1.9rem; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  #drop.over { border-color: var(--stamp); background: var(--stamp-soft); }
+  .wave { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 34px; margin-bottom: .9rem; }
+  .wave span {
+    width: 4px; background: var(--muted); border-radius: 2px; opacity: .55;
+    height: calc(var(--h) * 1%);
+  }
+  #drop.over .wave span, .uploading .wave span {
+    background: var(--stamp); opacity: 1;
+    animation: wobble 1s ease-in-out calc(var(--i) * .09s) infinite;
+  }
+  @keyframes wobble { 50% { transform: scaleY(.35); } }
+  .drop-title { font-weight: 600; font-size: 1.02rem; }
+  .drop-sub { color: var(--muted); font-size: .82rem; margin-top: .3rem; font-family: 'IBM Plex Mono', monospace; }
+  #upload-bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 1rem; overflow: hidden; display: none; }
+  #upload-bar > div { height: 100%; width: 0; background: var(--stamp); transition: width .2s; }
+  label { display: block; font-size: .82rem; color: var(--muted); margin: 1.1rem 0 .35rem; }
+  textarea {
+    width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 8px;
+    padding: .55rem .7rem; font: 400 .85rem 'IBM Plex Sans', sans-serif; resize: vertical;
+    background: var(--paper); color: var(--ink);
+  }
+  #upload-hint { font-size: .85rem; margin-top: .8rem; min-height: 1.3em; color: var(--muted); }
+  #upload-hint.err { color: var(--stamp); }
+
+  /* ---------- Aufträge ---------- */
+  .section-title {
+    font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 600;
+    font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 1rem;
+  }
+  .job + .job { border-top: 1px solid var(--line); margin-top: 1.3rem; padding-top: 1.3rem; }
+  .job-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .job-name {
+    font-family: 'IBM Plex Mono', monospace; font-size: .92rem; font-weight: 500;
+    word-break: break-all;
+  }
+  .job-delete {
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    font-size: .78rem; padding: .2rem .4rem; border-radius: 4px;
+  }
+  .job-delete:hover { color: var(--stamp); background: var(--stamp-soft); }
+
+  /* Pipeline-Stepper */
+  .steps { display: flex; align-items: center; gap: .5rem; margin: .9rem 0 .2rem; }
+  .step { display: flex; align-items: center; gap: .45rem; }
+  .step .num {
+    width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line);
+    display: grid; place-items: center;
+    font: 500 .68rem 'IBM Plex Mono', monospace; color: var(--muted);
+    flex: none; transition: all .3s;
+  }
+  .step .lbl { font-size: .76rem; color: var(--muted); white-space: nowrap; }
+  .step.done .num { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .step.done .lbl { color: var(--ink); }
+  .step.active .num { border-color: var(--stamp); color: var(--stamp); animation: pulse 1.4s ease-in-out infinite; }
+  .step.active .lbl { color: var(--stamp); font-weight: 600; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--stamp) 15%, transparent); } }
+  .conn { flex: 1; height: 1.5px; background: var(--line); min-width: 10px; }
+  .conn.done { background: var(--ink); }
+  .step-detail { font: 400 .78rem 'IBM Plex Mono', monospace; color: var(--stamp); margin: .45rem 0 0; min-height: 1.1em; }
+
+  /* Stempel */
+  .stamp {
+    position: absolute; top: 1.1rem; right: 1.3rem;
+    font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 700;
+    font-size: .95rem; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--stamp); border: 2.5px solid var(--stamp); border-radius: 4px;
+    padding: .15rem .6rem; transform: rotate(-7deg); opacity: .85;
+    pointer-events: none; mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: stampin .35s cubic-bezier(.2, 2.2, .4, 1) both;
+  }
+  @keyframes stampin { from { transform: rotate(-7deg) scale(1.6); opacity: 0; } }
+
+  .err-box {
+    margin-top: .8rem; padding: .6rem .8rem; border-radius: 8px;
+    background: var(--stamp-soft); color: var(--stamp);
+    font: 400 .82rem 'IBM Plex Mono', monospace; word-break: break-word;
+  }
+
+  /* Downloads & Vorschau */
+  .job-foot { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; align-items: center; }
+  .dl {
+    font: 500 .78rem 'IBM Plex Mono', monospace; text-decoration: none;
+    color: var(--blue); border: 1px solid var(--blue); border-radius: 6px; padding: .28rem .7rem;
+  }
+  .dl:hover { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+  .dl.primary { background: var(--blue); color: var(--paper); }
+  .dl.primary:hover { filter: brightness(1.1); }
+  #jobs .meta { font-size: .76rem; color: var(--muted); margin-left: auto; font-family: 'IBM Plex Mono', monospace; }
+  .preview-toggle {
+    background: none; border: none; cursor: pointer; color: var(--ink);
+    font: 600 .82rem 'IBM Plex Sans', sans-serif; padding: .3rem .1rem;
+  }
+  .preview-toggle:hover { color: var(--stamp); }
+  .preview {
+    margin-top: .7rem; border-top: 1px solid var(--line); padding-top: .9rem;
+    font-size: .88rem; max-height: 340px; overflow-y: auto;
+  }
+  .preview p { margin: 0 0 .8rem; }
+  .speaker {
+    display: inline-block; font: 600 .7rem 'IBM Plex Mono', monospace;
+    border-radius: 4px; padding: .1rem .45rem; margin-right: .5rem;
+    vertical-align: 1px;
+  }
+  .sp-A { background: var(--stamp-soft); color: var(--stamp); }
+  .sp-B { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
+  .sp-C { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+
+  .empty { color: var(--muted); font-size: .88rem; margin: 0; }
+  .empty strong { color: var(--ink); font-weight: 600; }
+
+  @media (max-width: 560px) {
+    .step .lbl { display: none; }
+    .step.active .lbl { display: inline; }
+    header { flex-direction: column; align-items: flex-start; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 class="wordmark">Video<em>2</em>TXT</h1>
+      <p class="tagline">Aus Webinar-Aufzeichnungen werden Akten: Video hochladen, Transkript mit Zeitmarken und Sprechererkennung herunterladen.</p>
+    </div>
+    <button id="theme-toggle" aria-label="Farbschema wechseln">dunkel</button>
+  </header>
+
+  <div class="card" id="upload-card">
+    <div id="drop" role="button" tabindex="0" aria-label="Video zum Hochladen auswählen oder hierher ziehen">
+      <div class="wave" aria-hidden="true">
+        <span style="--i:0;--h:35"></span><span style="--i:1;--h:70"></span><span style="--i:2;--h:45"></span><span style="--i:3;--h:90"></span><span style="--i:4;--h:55"></span><span style="--i:5;--h:100"></span><span style="--i:6;--h:60"></span><span style="--i:7;--h:80"></span><span style="--i:8;--h:40"></span><span style="--i:9;--h:65"></span><span style="--i:10;--h:30"></span>
+      </div>
+      <div class="drop-title">Video hierher ziehen</div>
+      <div class="drop-sub">oder klicken · mp4 · mov · mkv · webm · m4a · mp3 · wav</div>
+      <div id="upload-bar"><div></div></div>
+    </div>
+    <input type="file" id="file" hidden accept=".mp4,.mov,.mkv,.webm,.m4a,.mp3,.wav">
+    <label for="glossary">Korrekturreferenz / Glossar (optional) — Eigennamen und Fachbegriffe in korrekter Schreibweise</label>
+    <textarea id="glossary" placeholder="z. B. Patrick Baumfalk, DSGVO, StPO, RA-MICRO, beck-online …"></textarea>
+    <div id="upload-hint"></div>
+  </div>
+
+  <h2 class="section-title">Aufträge</h2>
+  <div class="card" id="jobs-card">
+    <div id="jobs"><p class="empty"><strong>Noch keine Aufträge.</strong> Ziehen Sie oben ein Video in die Markierung, um das erste Transkript anzulegen.</p></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const drop = $('#drop'), fileInput = $('#file'), hint = $('#upload-hint');
+const uploadBar = $('#upload-bar'), uploadBarFill = $('#upload-bar > div');
+
+/* ---------- Theme ---------- */
+const themeBtn = $('#theme-toggle');
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === 'dark' ? 'hell' : 'dunkel';
+  localStorage.setItem('v2t-theme', t);
+}
+themeBtn.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+setTheme(localStorage.getItem('v2t-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+
+/* ---------- Upload ---------- */
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files.length) upload(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) upload(fileInput.files[0]); });
+
+function upload(file) {
+  hint.classList.remove('err');
+  hint.textContent = `„${file.name}“ wird hochgeladen …`;
+  uploadBar.style.display = 'block';
+  uploadBarFill.style.width = '0%';
+  $('#upload-card').classList.add('uploading');
+
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('glossary', $('#glossary').value);
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/jobs');
+  xhr.upload.addEventListener('progress', e => {
+    if (e.lengthComputable) uploadBarFill.style.width = Math.round(100 * e.loaded / e.total) + '%';
+  });
+  xhr.addEventListener('load', () => {
+    $('#upload-card').classList.remove('uploading');
+    uploadBar.style.display = 'none';
+    if (xhr.status === 201) {
+      hint.textContent = `„${file.name}“ ist in der Warteschlange.`;
+      fileInput.value = '';
+      refresh();
+    } else {
+      let msg = xhr.statusText;
+      try { msg = JSON.parse(xhr.responseText).detail || msg; } catch (e) {}
+      hint.textContent = 'Upload fehlgeschlagen: ' + msg;
+      hint.classList.add('err');
+    }
+  });
+  xhr.addEventListener('error', () => {
+    $('#upload-card').classList.remove('uploading');
+    uploadBar.style.display = 'none';
+    hint.textContent = 'Upload fehlgeschlagen: Netzwerkfehler.';
+    hint.classList.add('err');
+  });
+  xhr.send(fd);
+}
+
+/* ---------- Jobs ---------- */
+const STEPS = ['Extraktion', 'Transkription', 'Nachbearbeitung', 'Fertig'];
+const STATUS_STEP = { queued: -1, extracting: 0, transcribing: 1, postprocessing: 2, done: 3, error: -1 };
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function stepper(job) {
+  const active = STATUS_STEP[job.status];
+  if (job.status === 'error') return '';
+  let html = '<div class="steps">';
+  STEPS.forEach((label, i) => {
+    const cls = i < active ? 'done' : i === active ? 'active' : '';
+    const num = i < active ? '✓' : i + 1;
+    html += `<div class="step ${cls}"><span class="num">${num}</span><span class="lbl">${label}</span></div>`;
+    if (i < STEPS.length - 1) html += `<div class="conn ${i < active ? 'done' : ''}"></div>`;
+  });
+  return html + '</div>';
+}
+
+function stepDetail(job) {
+  if (job.status === 'queued') return 'wartet auf den nächsten freien Slot';
+  if (job.status === 'transcribing' && job.progress && job.progress.total)
+    return `Chunk ${job.progress.done + 1} von ${job.progress.total} wird transkribiert`;
+  if (job.status === 'extracting') return 'Tonspur wird aus dem Video gelöst';
+  if (job.status === 'postprocessing') return 'Erkennungsfehler werden korrigiert, Absätze gesetzt';
+  return '';
+}
+
+function speakerChip(name) {
+  const letter = name.replace(/\D/g, '') || 'A';
+  const cls = ['A', 'B', 'C'].includes(letter) ? 'sp-' + letter : 'sp-A';
+  return `<span class="speaker ${cls}">${esc(name)}</span>`;
+}
+
+function renderTranscript(text) {
+  // [Sprecher X]-Marken in Chips + Absätze umwandeln
+  const blocks = text.split(/^\[(Sprecher [A-Z])\]\s*$/m).filter(b => b.trim());
+  let html = '', i = 0;
+  while (i < blocks.length) {
+    if (/^Sprecher [A-Z]$/.test(blocks[i].trim()) && i + 1 < blocks.length) {
+      html += `<p>${speakerChip(blocks[i].trim())}${esc(blocks[i + 1].trim()).replace(/\n/g, '<br>')}</p>`;
+      i += 2;
+    } else {
+      html += `<p>${esc(blocks[i].trim()).replace(/\n/g, '<br>')}</p>`;
+      i += 1;
+    }
+  }
+  return html || '<p class="empty">Kein Text.</p>';
+}
+
+/* Geöffnete Vorschauen über das 3s-Refresh hinweg behalten */
+const previewCache = {}; // jobId -> html
+
+async function togglePreview(btn, jobId) {
+  const box = btn.nextElementSibling;
+  if (box.dataset.loaded) {
+    box.hidden = !box.hidden;
+    btn.textContent = (box.hidden ? '▸' : '▾') + ' Vorschau';
+    if (box.hidden) delete previewCache[jobId]; else previewCache[jobId] = box.innerHTML;
+    return;
+  }
+  btn.textContent = 'lädt …';
+  try {
+    const text = await (await fetch(`/api/jobs/${jobId}/files/transkript_nachbearbeitet.txt`)).text();
+    box.innerHTML = renderTranscript(text);
+    box.dataset.loaded = '1';
+    box.hidden = false;
+    previewCache[jobId] = box.innerHTML;
+    btn.textContent = '▾ Vorschau';
+  } catch (e) {
+    btn.textContent = '▸ Vorschau (Laden fehlgeschlagen)';
+  }
+}
+
+function renderJob(job) {
+  const done = job.status === 'done', error = job.status === 'error';
+  let html = `<div class="job">
+    ${done ? '<div class="stamp">Transkribiert</div>' : ''}
+    <div class="job-head">
+      <span class="job-name">${esc(job.filename)}</span>
+      ${(done || error) ? `<button class="job-delete" onclick="del('${job.id}')">Akte entfernen</button>` : ''}
+    </div>`;
+
+  if (!done && !error) html += stepper(job) + `<div class="step-detail">${esc(stepDetail(job))}</div>`;
+  if (error) html += `<div class="err-box">${esc(job.error || 'Unbekannter Fehler')}</div>`;
+
+  if (done) {
+    const labels = { 'raw.srt': 'SRT', 'raw.vtt': 'VTT', 'raw.json': 'JSON', 'raw.txt': 'Rohtext' };
+    html += '<div class="job-foot">'
+      + `<a class="dl primary" href="/api/jobs/${job.id}/files/transkript_nachbearbeitet.txt" download>Nachbearbeitet</a>`
+      + (job.files || []).filter(f => f !== 'transkript_nachbearbeitet.txt')
+          .map(f => `<a class="dl" href="/api/jobs/${job.id}/files/${f}" download>${labels[f] || f}</a>`).join('')
+      + (job.duration_seconds ? `<span class="meta">${Math.round(job.duration_seconds / 60)} Min. Laufzeit</span>` : '')
+      + '</div>'
+      + `<button class="preview-toggle" onclick="togglePreview(this, '${job.id}')">${previewCache[job.id] ? '▾' : '▸'} Vorschau</button>`
+      + `<div class="preview" ${previewCache[job.id] ? 'data-loaded="1"' : 'hidden'}>${previewCache[job.id] || ''}</div>`;
+  }
+  return html + '</div>';
+}
+
+async function del(jobId) {
+  const resp = await fetch(`/api/jobs/${jobId}`, { method: 'DELETE' });
+  if (resp.ok || resp.status === 404) refresh();
+}
+
+async function refresh() {
+  try {
+    const jobs = await (await fetch('/api/jobs')).json();
+    $('#jobs').innerHTML = jobs.length
+      ? jobs.map(renderJob).join('')
+      : '<p class="empty"><strong>Noch keine Aufträge.</strong> Ziehen Sie oben ein Video in die Markierung, um das erste Transkript anzulegen.</p>';
+  } catch (e) { /* Server kurz nicht erreichbar — nächstes Intervall */ }
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

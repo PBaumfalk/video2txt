@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets — niemals committen!
+.env
+secret.env
+*.env
+!env.example
+
+# Laufzeitdaten (Uploads, Jobs, Transkripte)
+data/
+
+# Lokale Arbeitsdateien
+*.mp4
+*.mov
+*.mkv
+transkript*.txt
+
+# macOS
+.DS_Store
